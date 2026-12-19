@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Sudoku</title>
+<meta name="claude:search" content="Un Sudoku classico 9×9 da giocare a tocchi, pensato per iPad e installabile sulla schermata Home. Quattro livelli calcolati sulle tecniche di risoluzione necessarie, note a matita, annulla, gomma, timer, segnalazione errori, completamento automatico delle ultime caselle evidenti, serie di vittorie e record di tempo per livello. L'aiuto spiega il ragionamento passo per passo (singoli, candidati bloccati, coppie, X-Wing, Y-Wing) prima di rivelare il numero. Griglia blu profondo con accento corallo, anche in tema scuro.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sudoku">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b3d5c">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f8,#0d1319);--card:light-dark(#fff,#151d26);--ink:light-dark(#0f1b26,#e8eef3);--mute:light-dark(#5d6b78,#8a99a7);--sea:light-dark(#0b3d5c,#5fa8d3);--line:light-dark(#c9d3dc,#2a3744);--thick:light-dark(#0b3d5c,#6fb3dc);--hl:light-dark(#edf2f7,#18222d);--same:light-dark(#d6e6f3,#1f3448);--sel:light-dark(#bcd9f0,#264a6b);--acc:#d93f26;--warm:light-dark(#fde6df,#3b231d);--given:light-dark(#000,#fff);--user:light-dark(#000,#fff);--note:light-dark(#2b3946,#c3d0dc)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1100px;margin:0 auto;padding:14px 18px 6px}
+h1{font-size:32px;line-height:1.05;margin:0;font-weight:600;color:var(--sea);letter-spacing:-.01em}
+.stats{display:flex;gap:14px;margin-left:auto;color:var(--mute);font-size:15px;align-items:center;flex-wrap:wrap}
+.stats b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
+#pause,#stats{width:44px;height:44px;border-radius:50%;background:var(--card);display:grid;place-items:center;box-shadow:0 1px 3px #0002;color:var(--sea)}
+#sheet{position:fixed;inset:0;background:#0009;display:grid;place-items:center;z-index:9;padding:16px}
+#sheet[hidden]{display:none}
+.box{background:var(--card);border-radius:18px;width:min(520px,100%);max-height:88vh;overflow:auto;padding:20px 22px 24px;-webkit-user-select:text;user-select:text}
+.box .top{display:flex;align-items:center;justify-content:space-between}
+.box h2{margin:0;font-size:32px;line-height:1.05;font-weight:600;color:var(--sea)}
+.box .x{width:44px;height:44px;border-radius:50%;font-size:26px;color:var(--mute)}
+.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0 6px}
+.kpi div{background:var(--hl);border-radius:12px;padding:10px 6px;text-align:center}
+.kpi b{display:block;font-size:30px;font-weight:500;color:var(--sea);line-height:1.2}
+.kpi span{font-size:13px;color:var(--mute)}
+.lv h3{font-size:17px;margin:18px 0 4px;font-weight:600}
+.lv ol{margin:0;padding:0;list-style:none}
+.lv li{display:grid;grid-template-columns:2em 1fr auto auto;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;align-items:baseline}
+.lv li span{color:var(--mute);font-size:14px}
+.lv li b{font-weight:500;font-size:18px}
+.lv li:first-child b{color:var(--acc)}
+.lv .none{color:var(--mute);font-size:14px;margin:0}
+.box .foot{font-size:13px;color:var(--mute);margin:18px 0 0}
+</style>
+<header>
+  <h1>Sudoku</h1>
+  <div class="stats">
+    <span id="lvl">Medio</span>
+    <span title="Partite risolte di fila">Serie <b id="streak">0</b></span>
+    <span>Errori <b id="err">0</b></span>
+    <span><b id="time">0:00</b></span>
+    <span title="Miglior tempo per questo livello">Record <b id="bt">–</b></span>
+    <button id="stats" aria-label="Record e classifica"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></button>
+    <button id="pause" aria-label="Pausa"><svg width="18" height="18" viewBox="0 0 18 18"><rect x="3" y="2" width="4" height="14" rx="1" fill="currentColor"/><rect x="11" y="2" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
+  </div>
+</header>
+
+<main>
+<style>
+main{display:grid;grid-template-columns:minmax(0,auto) minmax(0,340px);gap:28px;justify-content:center;align-items:start;max-width:1100px;margin:0 auto;padding:10px 18px 24px}
+@media(max-width:860px),(orientation:portrait){main{grid-template-columns:minmax(0,1fr);justify-items:center;gap:16px}}
+.wrap{position:relative;width:min(92vw,calc(100vh - 150px),640px);aspect-ratio:1;container-type:inline-size}
+@media(max-width:860px),(orientation:portrait){.wrap{width:min(94vw,calc(100vh - 430px),680px);min-width:min(94vw,300px)}}
+#board{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));width:100%;height:100%;background:var(--card);border:3px solid var(--thick);border-radius:10px;overflow:hidden;box-shadow:0 10px 30px -12px #0b3d5c55}
+.c{position:relative;display:grid;place-items:center;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font-size:clamp(24px,7cqw,46px);font-weight:400;line-height:1;color:var(--user);font-variant-numeric:lining-nums;cursor:pointer;transition:background .12s}
+.c:nth-child(9n){border-right:0}.c:nth-child(n+73){border-bottom:0}
+.c:nth-child(9n+3),.c:nth-child(9n+6){border-right:2px solid var(--thick)}
+.c:nth-child(n+19):nth-child(-n+27),.c:nth-child(n+46):nth-child(-n+54){border-bottom:2px solid var(--thick)}
+.c.g{color:var(--given)}
+.c.h{background:var(--hl)}.c.s{background:var(--same)}.c.sel{background:var(--sel)}
+.c.ha{background:var(--warm)}
+.c.hk::before,.c.hx::before{content:"";position:absolute;inset:2px;border:3px solid var(--acc);border-radius:6px;z-index:1;pointer-events:none}
+.c.hx::before{border:2px dashed var(--acc);inset:4px}
+.c.bad{color:var(--acc)}.c.bad::after{content:"";position:absolute;inset:3px;border-radius:4px;background:#e8553d1f}
+.c.pop{animation:pop .35s}
+@keyframes pop{50%{transform:scale(1.15)}}
+.n{position:absolute;inset:6%;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);font-size:clamp(11px,2.6cqw,18px);font-weight:400;color:var(--note);line-height:1}
+.n span{display:grid;place-items:center}.n span.m{color:var(--acc);font-weight:600}
+#veil{position:absolute;inset:0;border-radius:10px;background:var(--card);display:none;place-items:center;text-align:center;z-index:2;padding:20px}
+#veil.on{display:grid}
+#veil h2{font-size:34px;margin:0 0 6px;font-weight:600;color:var(--sea);line-height:1.1}
+#veil p{margin:0 0 18px;color:var(--mute)}
+#veil.busy h2::after{content:"";display:inline-block;width:.6em;height:.6em;margin-left:.3em;border:3px solid var(--sea);border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+.big{background:var(--sea);color:#fff;padding:12px 26px;border-radius:999px;font-weight:600;font-size:17px;min-height:48px}
+:root[data-theme=dark] .big{color:#0d1319}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .big{color:#0d1319}}
+</style>
+<section class="wrap" aria-label="Griglia">
+  <div id="board" role="grid"></div>
+  <div id="veil"><div><h2 id="vt">In pausa</h2><p id="vp">La partita ti aspetta.</p><button class="big" id="vb">Riprendi</button></div></div>
+</section>
+
+<style>
+aside{display:flex;flex-direction:column;gap:16px;width:100%;max-width:640px}
+#hp{background:var(--card);border-radius:16px;padding:14px 16px 16px;box-shadow:0 0 0 2px var(--acc) inset}
+#hp[hidden]{display:none}
+#hp .tag{display:block;font-size:13px;color:var(--acc);font-weight:600;margin-bottom:2px}
+#hp p{margin:0 0 12px;font-size:16px;line-height:1.45;-webkit-user-select:text;user-select:text}
+.hb{display:flex;gap:8px;flex-wrap:wrap}
+.hb button{min-height:44px;padding:0 18px;border-radius:999px;background:var(--hl);font-weight:500}
+.hb .go{background:var(--sea);color:#fff}
+:root[data-theme=dark] .hb .go{color:#0d1319}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .hb .go{color:#0d1319}}
+.tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.t{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:14px;font-size:13px;color:var(--mute);min-height:64px;position:relative}
+.t svg{width:26px;height:26px;color:var(--sea)}
+.t:active{background:var(--hl)}
+.t.on{background:var(--sea);color:#fff}.t.on svg{color:#fff}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:860px),(orientation:portrait){.pad{grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}.pad button{aspect-ratio:auto;min-height:62px;font-size:28px}}
+.pad button{aspect-ratio:1.3;background:var(--card);border-radius:14px;font-size:34px;font-weight:400;color:var(--sea);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;box-shadow:0 1px 2px #0001,0 0 0 1px var(--line) inset}
+.pad button small{font-size:11px;color:var(--mute);margin-top:4px;font-weight:400}
+.pad button:active{background:var(--hl)}
+.pad button.done{opacity:.25;pointer-events:none}
+.newg{display:flex;gap:8px;flex-wrap:wrap}
+.newg button{flex:1 1 auto;padding:10px 12px;border-radius:999px;background:var(--card);box-shadow:0 0 0 1px var(--line) inset;font-size:15px;min-height:44px}
+.newg button.cur{box-shadow:0 0 0 2px var(--sea) inset;color:var(--sea);font-weight:600}
+.lbl{font-size:13px;color:var(--mute);margin:0 0 -8px}
+.opt{display:flex;align-items:center;justify-content:space-between;font-size:15px;color:var(--mute);min-height:44px}
+.sw{width:50px;height:30px;border-radius:99px;background:var(--line);position:relative;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px #0003}
+.sw.on{background:var(--sea)}.sw.on::after{transform:translateX(20px)}
+</style>
+<aside>
+  <div id="hp" hidden aria-live="polite"><span class="tag" id="htag"></span><p id="htxt"></p><div class="hb"><button class="go" id="hgo"></button><button id="hclose">Chiudi</button></div></div>
+  <div class="tools">
+    <button class="t" id="undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Annulla</button>
+    <button class="t" id="erase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 19"/><path d="M22 21H7M5 11l9 9"/></svg>Gomma</button>
+    <button class="t" id="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Note</button>
+    <button class="t" id="hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2Z"/></svg>Aiuto</button>
+  </div>
+  <div class="pad" id="pad"></div>
+  <p class="lbl">Nuova partita</p>
+  <div class="newg" id="newg"></div>
+  <div>
+    <div class="opt">Segnala gli errori subito<button class="sw on" id="swErr" role="switch" aria-checked="true" aria-label="Segnala gli errori"></button></div>
+    <div class="opt">Completa da solo quando è evidente<button class="sw on" id="swFin" role="switch" aria-checked="true" aria-label="Completamento automatico"></button></div>
+    <div class="opt">Aggiorna le note in automatico<button class="sw on" id="swAuto" role="switch" aria-checked="true" aria-label="Note automatiche"></button></div>
+  </div>
+</aside>
+</main>
+
+
+<div id="sheet" hidden role="dialog" aria-label="Record"><div class="box"><div class="top"><h2>Record</h2><button class="x" id="sx" aria-label="Chiudi">×</button></div><div id="sbody"></div><p class="foot">I record restano su questo iPad.</p></div></div>
+
+<script>
+{
+// === RISOLUTORE LOGICO ===
+const R=i=>i/9|0,C=i=>i%9,B=i=>(R(i)/3|0)*3+(C(i)/3|0);
+const PEERS=[...Array(81)].map((_,i)=>[...Array(81).keys()].filter(j=>j!==i&&(R(j)===R(i)||C(j)===C(i)||B(j)===B(i))));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const ROWS=[...Array(9)].map((_,r)=>[...Array(9)].map((_,c)=>r*9+c));
+const COLS=[...Array(9)].map((_,c)=>[...Array(9)].map((_,r)=>r*9+c));
+const BOXES=[...Array(9)].map((_,b)=>[...Array(9)].map((_,k)=>((b/3|0)*3+(k/3|0))*9+(b%3)*3+k%3));
+const UB=BOXES.map((c,k)=>({c,t:"b",k})),UR=ROWS.map((c,k)=>({c,t:"r",k})),UC=COLS.map((c,k)=>({c,t:"c",k}));
+const UNITS=[...UB,...UR,...UC],LINES=[...UR,...UC];
+const PC=m=>{let n=0;for(;m;m&=m-1)n++;return n};
+const DIG=m=>{const a=[];for(let d=1;d<=9;d++)if(m&(1<<d))a.push(d);return a};
+const sees=(a,b)=>a!==b&&(R(a)===R(b)||C(a)===C(b)||B(a)===B(b));
+function comb(a,k){const out=[];(function go(s,acc){if(acc.length===k){out.push(acc.slice());return}for(let i=s;i<a.length;i++){acc.push(a[i]);go(i+1,acc);acc.pop()}})(0,[]);return out}
+
+function cands(v,x){
+  const m=new Array(81).fill(0);
+  for(let i=0;i<81;i++)if(!v[i]){let u=0;for(const j of PEERS[i])if(v[j])u|=1<<v[j];m[i]=0x3FE&~u&~(x?x[i]:0)}
+  return m;
+}
+function findStep(v,m){
+  // singolo nascosto
+  for(const u of UNITS)for(let d=1;d<=9;d++){const b=1<<d;let pos=-1,n=0,has=false;
+    for(const i of u.c){if(v[i]===d){has=true;break}if(m[i]&b){n++;pos=i}}
+    if(!has&&n===1)return{k:"hs",lv:1,u,d,place:[pos,d],keys:[pos],area:u.c}}
+  // singolo nudo
+  for(let i=0;i<81;i++)if(!v[i]&&PC(m[i])===1){const d=DIG(m[i])[0];return{k:"ns",lv:1,d,place:[i,d],keys:[i],area:PEERS[i].concat(i),u:UB[B(i)]}}
+  // candidati bloccati
+  for(const bx of UB)for(let d=1;d<=9;d++){const b=1<<d,cs=bx.c.filter(i=>!v[i]&&m[i]&b);if(cs.length<2)continue;
+    for(const [L,f] of [[UR,R],[UC,C]]){const k=f(cs[0]);if(cs.every(i=>f(i)===k)){const line=L[k],tg=line.c.filter(i=>B(i)!==bx.k&&!v[i]&&m[i]&b);
+      if(tg.length)return{k:"pt",lv:2,u:bx,line,d,keys:cs,area:bx.c.concat(line.c),elim:tg.map(i=>[i,b])}}}}
+  for(const line of LINES)for(let d=1;d<=9;d++){const b=1<<d,cs=line.c.filter(i=>!v[i]&&m[i]&b);if(cs.length<2)continue;
+    const k=B(cs[0]);if(cs.every(i=>B(i)===k)){const bx=UB[k],tg=bx.c.filter(i=>!line.c.includes(i)&&!v[i]&&m[i]&b);
+      if(tg.length)return{k:"cl",lv:2,u:line,line:bx,d,keys:cs,area:bx.c.concat(line.c),elim:tg.map(i=>[i,b])}}}
+  for(const n of [2,3]){
+    // sottoinsieme nudo
+    for(const u of UNITS){const em=u.c.filter(i=>!v[i]);const cs=em.filter(i=>PC(m[i])>=2&&PC(m[i])<=n);
+      for(const g of comb(cs,n)){let um=0;for(const i of g)um|=m[i];if(PC(um)!==n)continue;
+        const tg=em.filter(i=>!g.includes(i)&&m[i]&um);if(tg.length)return{k:"np",n,lv:n===2?2:3,u,ds:DIG(um),keys:g,area:u.c,elim:tg.map(i=>[i,m[i]&um])}}}
+    // sottoinsieme nascosto
+    for(const u of UNITS){const em=u.c.filter(i=>!v[i]);const placed=new Set(u.c.map(i=>v[i]));
+      const ds=[1,2,3,4,5,6,7,8,9].filter(d=>!placed.has(d)&&(c=>c>=2&&c<=n)(em.filter(i=>m[i]&(1<<d)).length));
+      for(const g of comb(ds,n)){let dm=0;for(const d of g)dm|=1<<d;const cl=em.filter(i=>m[i]&dm);if(cl.length!==n)continue;
+        const tg=cl.filter(i=>m[i]&~dm);if(tg.length)return{k:"hp",n,lv:3,u,ds:g,keys:cl,area:u.c,elim:tg.map(i=>[i,m[i]&~dm])}}}
+  }
+  // X-Wing (n=2) e Swordfish (n=3)
+  for(const n of [2,3]){
+    for(let d=1;d<=9;d++){const b=1<<d;
+      for(const [base,cover,f] of [[UR,UC,C],[UC,UR,R]]){
+        const ls=base.filter(l=>{const k=l.c.filter(i=>!v[i]&&m[i]&b).length;return k>=2&&k<=n});
+        for(const g of comb(ls,n)){const cov=new Set();const keys=[];for(const l of g)for(const i of l.c)if(!v[i]&&m[i]&b){cov.add(f(i));keys.push(i)}
+          if(cov.size!==n)continue;const covL=[...cov].sort((a,c)=>a-c).map(k=>cover[k]);
+          const tg=[];for(const cl of covL)for(const i of cl.c)if(!v[i]&&m[i]&b&&!g.some(l=>l.c.includes(i)))tg.push(i);
+          if(tg.length)return{k:"fish",n,lv:n===2?3:4,d,base:g,cover:covL,keys,area:[...g,...covL].flatMap(l=>l.c),elim:tg.map(i=>[i,b])}}
+      }
+    }
+    if(n===2){
+      // Y-Wing
+      for(let p=0;p<81;p++){if(v[p]||PC(m[p])!==2)continue;const [a,bb]=DIG(m[p]);
+        const wings=PEERS[p].filter(i=>!v[i]&&PC(m[i])===2&&PC(m[i]&m[p])===1);
+        for(const w1 of wings)for(const w2 of wings){if(w1>=w2)continue;
+          const x1=m[w1]&m[p],x2=m[w2]&m[p];if(x1===x2)continue;
+          const z=m[w1]&~m[p];if(!z||(m[w2]&~m[p])!==z)continue;
+          const tg=[];for(let i=0;i<81;i++)if(!v[i]&&i!==p&&i!==w1&&i!==w2&&m[i]&z&&sees(i,w1)&&sees(i,w2))tg.push(i);
+          if(tg.length)return{k:"yw",lv:4,p,w:[w1,w2],ab:[DIG(x1)[0],DIG(x2)[0]],z:DIG(z)[0],keys:[p,w1,w2],area:[],elim:tg.map(i=>[i,z])}}}
+    }
+  }
+  return null;
+}
+function grade(p){
+  const v=p.slice(),x=new Array(81).fill(0);let lv=0;
+  for(let it=0;it<400;it++){
+    if(v.every(Boolean))return{ok:true,lv};
+    const m=cands(v,x);
+    for(let i=0;i<81;i++)if(!v[i]&&!m[i])return{ok:false,lv};
+    const s=findStep(v,m);if(!s)return{ok:false,lv};
+    if(s.lv>lv)lv=s.lv;
+    if(s.place)v[s.place[0]]=s.place[1];else for(const [i,b] of s.elim)x[i]|=b;
+  }
+  return{ok:false,lv};
+}
+function fillGrid(g,i=0){
+  if(i===81)return true;
+  if(g[i])return fillGrid(g,i+1);
+  for(const d of shuffle([1,2,3,4,5,6,7,8,9]))if(PEERS[i].every(j=>g[j]!==d)){g[i]=d;if(fillGrid(g,i+1))return true;g[i]=0}
+  return false;
+}
+function attempt(T,minC){
+  const sol=new Array(81).fill(0);fillGrid(sol);
+  const p=sol.slice();let clues=81;
+  for(const i of shuffle([...Array(81).keys()])){
+    if(clues<=minC)break;
+    const k=p[i];p[i]=0;
+    const g=grade(p);
+    if(g.ok&&g.lv<=T)clues--;else p[i]=k;
+  }
+  return{p,sol,lv:grade(p).lv,clues};
+}
+// === FINE RISOLUTORE ===
+
+// === GIOCO ===
+const LV=[["facile","Facile",1,36],["medio","Medio",2,0],["difficile","Difficile",3,0],["esperto","Esperto",4,0]];
+const lvName=l=>(LV.find(x=>x[0]===l)||LV[1])[1];
+const KEY="sudoku-cantoniera-v1",SKEY="sudoku-cantoniera-serie";
+const $=i=>document.getElementById(i);
+let S,H=null,paused=false,gen=false,filling=false;
+let ST={cur:0,best:0,tot:0,bt:{},top:{}};
+try{ST=Object.assign(ST,JSON.parse(localStorage.getItem(SKEY))||{})}catch(e){}
+ST.top=ST.top||{};ST.bt=ST.bt||{};for(const k in ST.bt)if(!ST.top[k]?.length)ST.top[k]=[{t:ST.bt[k],d:"",e:0,a:0}];
+const saveST=()=>{try{localStorage.setItem(SKEY,JSON.stringify(ST))}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const unfinished=()=>S&&!S.won&&S.v.some((x,i)=>x&&!S.p[i]);
+function setWin(){if(S.won)return;S.won=true;ST.cur++;ST.tot++;ST.best=Math.max(ST.best,ST.cur);const b=ST.bt[S.l];S.rec=!b||S.t<b;if(S.rec)ST.bt[S.l]=S.t;
+  const L=ST.top[S.l]=ST.top[S.l]||[];L.push({t:S.t,d:new Date().toLocaleDateString("it-IT",{day:"numeric",month:"short",year:"numeric"}),e:S.e,a:S.ha});L.sort((x,y)=>x.t-y.t);L.length=Math.min(L.length,5);saveST()}
+const fmt=t=>{const h=t/3600|0,m=(t/60|0)%60,s=t%60;return(h?h+":"+String(m).padStart(2,"0"):m)+":"+String(s).padStart(2,"0")};
+
+const board=$("board");
+board.innerHTML=[...Array(81)].map((_,i)=>`<div class="c" role="gridcell" data-i="${i}"></div>`).join("");
+const cells=[...board.children];
+$("pad").innerHTML=[1,2,3,4,5,6,7,8,9].map(d=>`<button data-d="${d}" aria-label="${d}">${d}<small></small></button>`).join("");
+const padB=[...$("pad").children];
+$("newg").innerHTML=LV.map(([k,n])=>`<button data-l="${k}">${n}</button>`).join("");
+
+function newGame(l){
+  if(unfinished()){ST.cur=0;saveST()}
+  const lv=LV.find(x=>x[0]===l)||LV[1];
+  gen=lv[1];paused=false;H=null;render();
+  const t0=Date.now();let best=null;
+  (function loop(){
+    const a=attempt(lv[2],lv[3]);
+    if(!best||a.lv>best.lv&&a.lv<=lv[2])best=a;
+    if(a.lv===lv[2]||lv[2]===1||Date.now()-t0>8000){
+      const r=a.lv===lv[2]?a:best;
+      S={l:lv[0],p:r.p,sol:r.sol,v:r.p.slice(),n:new Array(81).fill(0),x:new Array(81).fill(0),t:0,e:0,ha:0,sel:-1,note:false,hist:[],won:false,showErr:S?.showErr??true,auto:S?.auto??true,fin:S?.fin??true};
+      gen=false;render();save();return;
+    }
+    setTimeout(loop,0);
+  })();
+}
+function push(){S.hist.push([S.v.slice(),S.n.slice(),S.x.slice()]);if(S.hist.length>200)S.hist.shift()}
+const pop=i=>{cells[i].classList.remove("pop");void cells[i].offsetWidth;cells[i].classList.add("pop")};
+function place(i,d){S.v[i]=d;S.n[i]=0;if(d===S.sol[i]&&S.auto)PEERS[i].forEach(j=>S.n[j]&=~(1<<d));pop(i);if(S.v.every((x,k)=>x===S.sol[k]))setWin()}
+
+function checkFinish(){
+  if(S.fin===false||S.won||filling||S.v.some((x,i)=>x&&x!==S.sol[i]))return;
+  const m=cands(S.v,S.x),e=[...Array(81).keys()].filter(i=>!S.v[i]);
+  if(!e.length||!e.every(i=>PC(m[i])===1))return;
+  filling=true;H=null;S.sel=-1;let k=0;
+  (function step(){
+    const i=e[k++];S.v[i]=S.sol[i];S.n[i]=0;pop(i);
+    if(k===e.length){setWin();filling=false;render();save();return}
+    render();setTimeout(step,110);
+  })();
+}
+// === AIUTO ===
+const BN=["in alto a sinistra","in alto al centro","in alto a destra","al centro a sinistra","centrale","al centro a destra","in basso a sinistra","in basso al centro","in basso a destra"];
+const uin=u=>u.t==="r"?`nella riga ${u.k+1}`:u.t==="c"?`nella colonna ${u.k+1}`:`nel quadrante ${BN[u.k]}`;
+const uof=u=>u.t==="r"?`della riga ${u.k+1}`:u.t==="c"?`della colonna ${u.k+1}`:`del quadrante ${BN[u.k]}`;
+const uart=u=>u.t==="r"?`la riga ${u.k+1}`:u.t==="c"?`la colonna ${u.k+1}`:`il quadrante ${BN[u.k]}`;
+const cap=s=>s[0].toUpperCase()+s.slice(1);
+const list=a=>a.length<2?String(a[0]):a.slice(0,-1).join(", ")+" e "+a[a.length-1];
+const W=n=>n===2?"due":"tre";
+function describe(s){
+  const k=s.k;
+  if(k==="err")return["Errore","C'è almeno un numero sbagliato nella griglia. Vuoi sapere dove?","Il numero nella casella evidenziata non è corretto.","Cancellalo"];
+  if(k==="none")return["Passaggio avanzato","Da qui serve una tecnica più avanzata di quelle che so spiegare.","Posso rivelarti il numero di una casella.","Rivela un numero"];
+  if(k==="hs")return["Singolo nascosto",`Guarda ${uart(s.u)}: c'è un numero che può stare in una sola casella.`,`${cap(uin(s.u))} il ${s.d} può andare solo nella casella evidenziata. In tutte le altre caselle libere è già escluso da un ${s.d} presente nella stessa riga, colonna o quadrante.`,`Inserisci il ${s.d}`];
+  if(k==="ns")return["Singolo nudo",`${cap(uin(s.u))} c'è una casella in cui può andare un solo numero.`,`Nella casella evidenziata gli altri otto numeri compaiono già nella sua riga, nella sua colonna o nel suo quadrante. Resta solo il ${s.d}.`,`Inserisci il ${s.d}`];
+  if(k==="pt")return["Candidati bloccati",`Guarda dove può andare il ${s.d} ${uin(s.u)}.`,`${cap(uin(s.u))} il ${s.d} può stare solo ${uin(s.line)}. Quindi il ${s.d} ${uof(s.line)} sarà per forza dentro questo quadrante: dalle altre caselle ${uof(s.line)} si può escludere.`,"Aggiorna le note"];
+  if(k==="cl")return["Candidati bloccati",`Guarda dove può andare il ${s.d} ${uin(s.u)}.`,`${cap(uin(s.u))} il ${s.d} può stare solo dentro il quadrante ${BN[s.line.k]}. Quindi il ${s.d} di quel quadrante sarà per forza su questa ${s.u.t==="r"?"riga":"colonna"}: dalle altre caselle del quadrante si può escludere.`,"Aggiorna le note"];
+  if(k==="np")return[s.n===2?"Coppia nuda":"Tripla nuda",`${cap(uin(s.u))} ci sono ${W(s.n)} caselle che possono contenere solo gli stessi ${W(s.n)} numeri.`,`Le ${W(s.n)} caselle evidenziate possono contenere solo ${list(s.ds)}. Quei numeri andranno per forza lì, quindi si possono escludere dalle altre caselle ${uof(s.u)} (bordo tratteggiato).`,"Aggiorna le note"];
+  if(k==="hp")return[s.n===2?"Coppia nascosta":"Tripla nascosta",`${cap(uin(s.u))} ci sono ${W(s.n)} numeri che possono stare solo in ${W(s.n)} caselle.`,`${cap(uin(s.u))} ${list(s.ds)} possono andare solo nelle ${W(s.n)} caselle evidenziate. Quelle caselle sono riservate a loro: gli altri numeri possibili lì dentro si possono escludere.`,"Aggiorna le note"];
+  if(k==="fish"){const bw=s.base[0].t==="r"?"righe":"colonne",cw=bw==="righe"?"colonne":"righe",nb=list(s.base.map(l=>l.k+1)),nc=list(s.cover.map(l=>l.k+1));
+    return[s.n===2?"X-Wing":"Swordfish",`Segui il ${s.d} nelle ${bw} ${nb}: c'è uno schema ${s.n===2?"a rettangolo":"a griglia"}.`,`Nelle ${bw} ${nb} il ${s.d} può stare solo nelle ${cw} ${nc}. Comunque vada, il ${s.d} di quelle ${cw} cadrà su queste ${bw}: nel resto delle ${cw} ${nc} si può escludere (bordo tratteggiato).`,"Aggiorna le note"]}
+  if(k==="yw"){const [a,b]=s.ab,z=s.z;
+    return["Y-Wing","C'è uno schema a Y: parti da una casella che ha solo due numeri possibili.",`La casella colorata può essere solo ${a} o ${b}. Se è ${a}, la casella collegata che ha ${a} e ${z} diventa ${z}; se è ${b}, diventa ${z} quella che ha ${b} e ${z}. In ogni caso una delle due è ${z}: il ${z} si può escludere dalle caselle che le vedono entrambe (bordo tratteggiato).`,"Aggiorna le note"]}
+}
+function computeHint(){
+  const wrong=[...Array(81).keys()].filter(i=>S.v[i]&&S.v[i]!==S.sol[i]);
+  if(wrong.length){const i=wrong[0];return{k:"err",i,keys:[i],area:BOXES[B(i)]}}
+  const s=findStep(S.v,cands(S.v,S.x));
+  if(s){if(s.k==="yw")s.area=[s.p];return s}
+  const e=[...Array(81).keys()].filter(i=>!S.v[i]);
+  const i=S.sel>=0&&!S.v[S.sel]?S.sel:e[0];
+  return{k:"none",i,keys:[i],area:[]};
+}
+function showHint(){
+  if(!H)return void($("hp").hidden=true);
+  const [tag,s1,s2,go]=describe(H.s);
+  $("htag").textContent=tag;
+  $("htxt").textContent=H.st===1?s1:s2;
+  $("hgo").textContent=H.st===1?"Spiega":go;
+  $("hp").hidden=false;
+}
+function hint(){
+  if(S.won||paused||gen||filling)return;
+  if(!H){H={s:computeHint(),st:1}}
+  else if(H.st===1)H.st=2;
+  else return applyHint();
+  render();
+}
+function applyHint(){
+  const s=H.s;push();
+  if(s.k==="err"){S.v[s.i]=0;S.n[s.i]=0}
+  else if(s.k==="none"){place(s.i,S.sol[s.i])}
+  else if(s.place){place(s.place[0],s.place[1])}
+  else{
+    for(const [i,b] of s.elim){S.x[i]|=b;S.n[i]&=~b}
+    const m=cands(S.v,S.x);
+    for(const i of new Set([...s.keys,...s.elim.map(e=>e[0])]))if(!S.v[i]&&!S.n[i])S.n[i]=m[i];
+  }
+  S.ha++;H=null;render();save();checkFinish();
+}
+
+// === DISEGNO ===
+function render(){
+  if(!S&&!gen)return;
+  const v=$("veil");
+  if(gen){v.className="on busy";$("vt").textContent="Preparo lo schema";$("vp").textContent=`Cerco un ${gen} risolvibile solo con la logica.`;$("vb").hidden=true;$("hp").hidden=true;return}
+  $("vb").hidden=false;v.className="";
+  const sel=S.sel,sv=sel>=0?S.v[sel]:0;
+  const hk=new Set(H&&H.st===2?H.s.keys:[]),hx=new Set(H&&H.st===2&&H.s.elim?H.s.elim.map(e=>e[0]):[]),ha=new Set(H?H.s.area:[]);
+  const cnt=new Array(10).fill(0);S.v.forEach(x=>x&&cnt[x]++);
+  cells.forEach((el,i)=>{
+    const val=S.v[i],given=!!S.p[i];
+    const bad=val&&!given&&S.showErr&&val!==S.sol[i];
+    let cl="c"+(given?" g":"");
+    if(H)cl+=ha.has(i)?" ha":"";
+    else cl+=i===sel?" sel":sv&&val===sv?" s":sel>=0&&(R(i)===R(sel)||C(i)===C(sel)||B(i)===B(sel))?" h":"";
+    if(hk.has(i))cl+=" hk";else if(hx.has(i))cl+=" hx";
+    if(bad)cl+=" bad";
+    if(el.className.includes("pop"))cl+=" pop";
+    el.className=cl;
+    if(val)el.textContent=val;
+    else if(S.n[i]){let h='<div class="n">';for(let d=1;d<=9;d++)h+=`<span${sv===d?' class="m"':""}>${S.n[i]&(1<<d)?d:""}</span>`;el.innerHTML=h+"</div>"}
+    else el.textContent="";
+  });
+  padB.forEach((b,k)=>{const d=k+1,rest=9-cnt[d];b.classList.toggle("done",rest<=0&&(!S.showErr||S.v.every((x,i)=>x!==d||x===S.sol[i])));b.querySelector("small").textContent=rest>0?rest:""});
+  $("notes").classList.toggle("on",S.note);
+  $("err").textContent=S.e;$("streak").textContent=ST.cur;$("bt").textContent=ST.bt[S.l]?fmt(ST.bt[S.l]):"–";
+  $("lvl").textContent=lvName(S.l);
+  [...$("newg").children].forEach(b=>b.classList.toggle("cur",b.dataset.l===S.l));
+  $("swErr").classList.toggle("on",S.showErr);$("swErr").setAttribute("aria-checked",S.showErr);
+  $("swFin").classList.toggle("on",S.fin!==false);$("swFin").setAttribute("aria-checked",S.fin!==false);
+  $("swAuto").classList.toggle("on",S.auto);$("swAuto").setAttribute("aria-checked",S.auto);
+  $("time").textContent=fmt(S.t);
+  showHint();
+  if(S.won){v.className="on";$("vt").textContent=S.rec?"Nuovo record!":"Risolto!";$("vp").textContent=`${lvName(S.l)} in ${fmt(S.t)}, ${S.e} ${S.e===1?"errore":"errori"}${S.ha?`, ${S.ha} ${S.ha===1?"aiuto":"aiuti"}`:""}. Serie: ${S.won?ST.cur:0} di fila (record ${ST.best}). Miglior tempo ${lvName(S.l).toLowerCase()}: ${fmt(ST.bt[S.l])}.`;$("vb").textContent="Nuova partita"}
+  else if(paused){v.className="on";$("vt").textContent="In pausa";$("vp").textContent="La partita ti aspetta.";$("vb").textContent="Riprendi"}
+}
+
+// === COMANDI ===
+function put(d){
+  const i=S.sel;if(i<0||S.p[i]||S.won||paused||gen||filling)return;
+  if(S.note){if(S.v[i])return;push();S.n[i]^=1<<d}
+  else{if(S.v[i]===d)return;push();if(d!==S.sol[i])S.e++;place(i,d)}
+  H=null;render();save();if(!S.note)checkFinish();
+}
+function erase(){const i=S.sel;if(i<0||S.p[i]||S.won||gen||filling)return;if(!S.v[i]&&!S.n[i])return;push();S.v[i]=0;S.n[i]=0;H=null;render();save()}
+function undo(){if(!S.hist.length||S.won||gen||filling)return;const [v,n,x]=S.hist.pop();S.v=v;S.n=n;if(x)S.x=x;H=null;render();save()}
+board.addEventListener("pointerdown",e=>{const c=e.target.closest(".c");if(!c||paused||gen||filling||S.won)return;S.sel=+c.dataset.i;render()});
+$("pad").addEventListener("click",e=>{const b=e.target.closest("button");if(b)put(+b.dataset.d)});
+$("undo").onclick=undo;$("erase").onclick=erase;$("hint").onclick=hint;$("hgo").onclick=hint;
+$("hclose").onclick=()=>{H=null;render()};
+$("notes").onclick=()=>{S.note=!S.note;render();save()};
+$("swErr").onclick=()=>{S.showErr=!S.showErr;render();save()};
+$("swFin").onclick=()=>{S.fin=S.fin===false;render();save();checkFinish()};
+$("swAuto").onclick=()=>{S.auto=!S.auto;render();save()};
+$("newg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||gen||filling)return;
+  const reset=()=>{[...$("newg").children].forEach(x=>{x.classList.remove("arm");x.textContent=lvName(x.dataset.l)})};
+  if(unfinished()&&!b.classList.contains("arm")){reset();b.classList.add("arm");b.textContent=ST.cur?`Tocca ancora: perdi la serie di ${ST.cur}`:"Tocca ancora per iniziare";setTimeout(reset,2500);return}
+  reset();newGame(b.dataset.l);
+});
+function showStats(){
+  if(S&&!S.won)paused=true;
+  $("sbody").innerHTML=`<div class="kpi"><div><b>${ST.cur}</b><span>Serie attuale</span></div><div><b>${ST.best}</b><span>Serie record</span></div><div><b>${ST.tot}</b><span>Risolti</span></div></div>`+
+  LV.map(([k,n])=>{const L=ST.top[k]||[];return `<div class="lv"><h3>${n}</h3>`+(L.length?`<ol>${L.map((r,i)=>`<li><span>${i+1}.</span><b>${fmt(r.t)}</b><span>${r.e} err.${r.a?`, ${r.a} aiut${r.a>1?"i":"o"}`:""}</span><span>${r.d}</span></li>`).join("")}</ol>`:`<p class="none">Ancora nessuna partita risolta.</p>`)+`</div>`}).join("");
+  $("sheet").hidden=false;render();
+}
+$("stats").onclick=showStats;
+$("sx").onclick=()=>{$("sheet").hidden=true};
+$("sheet").addEventListener("click",e=>{if(e.target.id==="sheet")$("sheet").hidden=true});
+$("pause").onclick=()=>{if(!S||S.won||gen)return;paused=!paused;render()};
+$("vb").onclick=()=>{if(S.won)newGame(S.l);else{paused=false;render()}};
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&S&&!S.won&&!gen){paused=true;save();render()}});
+document.addEventListener("keydown",e=>{
+  if(!S||gen)return;
+  if(e.key>="1"&&e.key<="9")put(+e.key);
+  else if(e.key==="Backspace"||e.key==="Delete"||e.key==="0")erase();
+  else if(e.key==="n"||e.key==="N"){S.note=!S.note;render()}
+  else if((e.metaKey||e.ctrlKey)&&e.key==="z")undo();
+  else if(e.key.startsWith("Arrow")){
+    let i=S.sel<0?40:S.sel;
+    if(e.key==="ArrowUp")i=(i+72)%81;if(e.key==="ArrowDown")i=(i+9)%81;
+    if(e.key==="ArrowLeft")i=R(i)*9+(C(i)+8)%9;if(e.key==="ArrowRight")i=R(i)*9+(C(i)+1)%9;
+    S.sel=i;render();e.preventDefault();
+  }
+});
+setInterval(()=>{if(S&&!paused&&!gen&&!filling&&!S.won&&!document.hidden&&$("sheet").hidden){S.t++;$("time").textContent=fmt(S.t);if(S.t%5===0)save()}},1000);
+
+
+function start(d){
+  let st=d&&d.S;
+  if(!st){try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}}
+  if(st&&st.sol&&st.v){S=st;S.hist=S.hist||[];S.x=S.x||new Array(81).fill(0);S.ha=S.ha??(3-(S.h??3));render()}else newGame("medio");
+}
+window.claude?.hot?.snapshot(()=>({S}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+<script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>
+</body>
+</html>
